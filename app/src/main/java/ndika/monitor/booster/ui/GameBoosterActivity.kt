@@ -118,6 +118,10 @@ class GameBoosterActivity : AppCompatActivity() {
             viewModel.boostGame(launchAfterBoost = false)
         }
 
+        binding.swThermalGuard.setOnCheckedChangeListener { _, isChecked ->
+            viewModel.setThermalGuardActive(isChecked)
+        }
+
         binding.btnRestoreDefaults.setOnClickListener {
             viewModel.restoreDefaults()
         }

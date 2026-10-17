@@ -88,6 +88,15 @@ class GameBoosterViewModel(
         }
     }
 
+    fun setThermalGuardActive(active: Boolean) {
+        watchdog.setThermalGuardActive(active)
+        _uiState.update { state ->
+            state.copy(
+                config = state.config.copy(enableActiveThermalGuard = active)
+            )
+        }
+    }
+
     fun updateConfig(modifier: (GameBoostConfig) -> GameBoostConfig) {
         _uiState.update { state ->
             state.copy(config = modifier(state.config))

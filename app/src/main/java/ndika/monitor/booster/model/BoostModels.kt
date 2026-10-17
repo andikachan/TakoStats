@@ -75,7 +75,8 @@ data class GameBoostConfig(
     val enableKillVendorThrottlers: Boolean = true,
     val enableBackgroundPurge: Boolean = true,
     val enableAppStandbyFreeze: Boolean = true,
-    val enableStorageTrim: Boolean = true
+    val enableStorageTrim: Boolean = true,
+    val enableActiveThermalGuard: Boolean = true
 )
 
 /**

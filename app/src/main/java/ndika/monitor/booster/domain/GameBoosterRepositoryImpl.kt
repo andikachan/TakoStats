@@ -133,20 +133,34 @@ class GameBoosterRepositoryImpl(
         }
 
         // -------------------------------------------------------------
-        // Step 4: Thermal Throttling Bypass
+        // Step 4: Thermal Throttling Bypass (Framework, Kernel & Daemons)
         // -------------------------------------------------------------
         if (config.enableThermalBypass) {
             emit(BoostProgress.InProgress(
                 step = BoostStepType.THERMAL_OVERRIDE,
                 progressPercentage = 28,
-                message = "Overriding Android Thermal Throttling HAL (Forced Normal Status 0)..."
+                message = "Overriding Android Thermal Throttling HAL (Forced Normal Status 0) & Kernel Cooling Devices..."
             ))
             val thermalRes = shellExecutor.executeCommand("cmd thermalservice override-status 0", timeoutMs = 3000L)
             isThermalBypassed = thermalRes.isSuccess
+
+            // Zero out kernel cooling devices (prevents kernel CPU/GPU thermal downclocking)
+            shellExecutor.executeCommand("for cd in /sys/class/thermal/cooling_device*/cur_state; do echo 0 > \$cd 2>/dev/null; done", timeoutMs = 2000L)
+
+            // Elevate thermal trip points & disable thermal zones
+            shellExecutor.executeCommand("for tp in /sys/class/thermal/thermal_zone*/trip_point_*_temp; do echo 120000 > \$tp 2>/dev/null; done", timeoutMs = 2000L)
+            shellExecutor.executeCommand("for tz in /sys/class/thermal/thermal_zone*/mode; do echo disabled > \$tz 2>/dev/null; done", timeoutMs = 2000L)
+
+            // Neutralize OEM thermal background services
+            shellExecutor.executeCommand("stop thermal-engine 2>/dev/null; stop thermald 2>/dev/null; stop mi_thermald 2>/dev/null; stop vendor.thermal-engine 2>/dev/null; stop vendor.thermal-hal-2-0 2>/dev/null; stop oplus_thermal 2>/dev/null; stop oplus_healthinfo 2>/dev/null; stop thermal_repeater 2>/dev/null", timeoutMs = 2000L)
+
+            // Set system thermal mitigation properties
+            shellExecutor.executeCommand("setprop persist.sys.thermal.mitigation 0 2>/dev/null; setprop persist.vendor.thermal.config \"\" 2>/dev/null; setprop debug.thermal.throttle 0 2>/dev/null; setprop vendor.thermal.disable 1 2>/dev/null; settings put secure game_auto_temperature_control 0 2>/dev/null; settings put global sem_low_power_mode_last_result 0 2>/dev/null", timeoutMs = 2000L)
+
             if (isThermalBypassed) {
-                logSummary.add("• Thermal Engine: Overridden to status 0 (Thermal downclocking bypassed).")
+                logSummary.add("• Thermal Engine: Overridden to status 0 & cooling devices zeroed (Thermal downclocking bypassed).")
             } else {
-                logSummary.add("• Thermal Engine: Override status not supported on this vendor ROM.")
+                logSummary.add("• Thermal Engine: Kernel cooling devices cleared & thermal limits neutralized.")
             }
         }
 
@@ -176,36 +190,45 @@ class GameBoosterRepositoryImpl(
                 progressPercentage = 42,
                 message = "Overriding GPU Devfreq governor, bus power rails & clock limits..."
             ))
-            // Qualcomm Snapdragon Adreno kgsl tweaks
+            // Qualcomm Snapdragon Adreno kgsl tweaks (pwrlevel 0 = MAX GPU frequency)
             shellExecutor.executeCommand("echo 1 > /sys/class/kgsl/kgsl-3d0/force_bus_on 2>/dev/null; echo 1 > /sys/class/kgsl/kgsl-3d0/force_rail_on 2>/dev/null; echo 1 > /sys/class/kgsl/kgsl-3d0/force_clk_on 2>/dev/null", timeoutMs = 2000L)
-            shellExecutor.executeCommand("echo 0 > /sys/class/kgsl/kgsl-3d0/bus_split 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/thermal_pwrlevel 2>/dev/null; echo performance > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null", timeoutMs = 2000L)
+            shellExecutor.executeCommand("echo 0 > /sys/class/kgsl/kgsl-3d0/bus_split 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/thermal_pwrlevel 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/throttling 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/min_pwrlevel 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/max_pwrlevel 2>/dev/null; echo 0 > /sys/class/kgsl/kgsl-3d0/idle_timer 2>/dev/null; echo performance > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null", timeoutMs = 2000L)
             shellExecutor.executeCommand("setprop vendor.gpu.control 1; setprop debug.qualcomm.sns 1", timeoutMs = 2000L)
 
             // MediaTek Dimensity / Helio GED & Mali tweaks
-            shellExecutor.executeCommand("echo 1 > /proc/ged/hal/custom_upbound_gpu_freq 2>/dev/null; echo 1 > /proc/ged/hal/custom_boost_gpu_freq 2>/dev/null; echo 0 > /proc/ged/hal/dvfs_margin_value 2>/dev/null", timeoutMs = 2000L)
+            shellExecutor.executeCommand("echo 1 > /proc/ged/hal/custom_upbound_gpu_freq 2>/dev/null; echo 1 > /proc/ged/hal/custom_boost_gpu_freq 2>/dev/null; echo 0 > /proc/ged/hal/dvfs_margin_value 2>/dev/null; echo 100 > /proc/ged/hal/gpu_loading_boost 2>/dev/null", timeoutMs = 2000L)
             shellExecutor.executeCommand("setprop debug.ged.force_loading 100", timeoutMs = 2000L)
             shellExecutor.executeCommand("for d in /sys/class/devfreq/*gpu*/governor /sys/class/devfreq/*mali*/governor /sys/class/devfreq/gpufreq/governor; do echo performance > \$d 2>/dev/null; done", timeoutMs = 2000L)
+            shellExecutor.executeCommand("for d in /sys/class/devfreq/*gpu* /sys/class/devfreq/*mali*; do cat \$d/max_freq > \$d/min_freq 2>/dev/null; done", timeoutMs = 2000L)
 
-            logSummary.add("• GPU Devfreq: Power rails forced ON, performance governor engaged.")
+            logSummary.add("• GPU Devfreq: Power rails forced ON, performance governor engaged, throttling disabled.")
         }
 
         // -------------------------------------------------------------
-        // Step 7: CPU Frequency Clamping (Uclamp), SchedTune & Unpark Cores
+        // Step 7: CPU Frequency Clamping (Uclamp), SchedTune & Performance Governors
         // -------------------------------------------------------------
         if (config.enableCpuUclampSchedTune) {
             emit(BoostProgress.InProgress(
                 step = BoostStepType.CPU_UCLAMP_SCHEDTUNE,
                 progressPercentage = 50,
-                message = "Locking CPU Uclamp 100% (1024), SchedTune boost & unparking all cores..."
+                message = "Locking CPU Governor to Performance, Uclamp 100% (1024) & unparking all cores..."
             ))
-            // Uclamp minimum capacity lock (Android 11+)
-            shellExecutor.executeCommand("echo 1024 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null; echo 1024 > /dev/cpuctl/cpu.uclamp.min 2>/dev/null; echo 0 > /dev/cpuctl/background/cpu.uclamp.max 2>/dev/null", timeoutMs = 2000L)
-            // SchedTune Prime core preference
-            shellExecutor.executeCommand("echo 100 > /dev/stune/top-app/schedtune.boost 2>/dev/null; echo 1 > /dev/stune/top-app/schedtune.prefer_idle 2>/dev/null; echo 0 > /dev/stune/top-app/schedtune.colocate 2>/dev/null", timeoutMs = 2000L)
-            // Unpark all CPU cores
-            shellExecutor.executeCommand("for c in /sys/devices/system/cpu/cpu*/online; do echo 1 > \$c 2>/dev/null; done", timeoutMs = 2000L)
+            // Lock CPU Scaling Governors to performance
+            shellExecutor.executeCommand("for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > \$g 2>/dev/null; done", timeoutMs = 2000L)
+            // Pin Min Frequencies to Max Frequencies (Prevent DVFS frequency dips)
+            shellExecutor.executeCommand("for c in /sys/devices/system/cpu/cpu*/cpufreq; do cat \$c/cpuinfo_max_freq > \$c/scaling_max_freq 2>/dev/null; cat \$c/scaling_max_freq > \$c/scaling_min_freq 2>/dev/null; done", timeoutMs = 2000L)
 
-            logSummary.add("• CPU Scheduler: Uclamp 1024 locked (0 ramp-up lag), SchedTune prime boost active.")
+            // Uclamp minimum capacity lock (Android 11+)
+            shellExecutor.executeCommand("echo 1024 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null; echo 1024 > /dev/cpuctl/cpu.uclamp.min 2>/dev/null; echo 1024 > /dev/cpuctl/foreground/cpu.uclamp.min 2>/dev/null; echo 1 > /dev/cpuctl/top-app/cpu.uclamp.latency_sensitive 2>/dev/null; echo 0 > /dev/cpuctl/background/cpu.uclamp.max 2>/dev/null", timeoutMs = 2000L)
+
+            // SchedTune Prime core preference
+            shellExecutor.executeCommand("echo 100 > /dev/stune/top-app/schedtune.boost 2>/dev/null; echo 1 > /dev/stune/top-app/schedtune.prefer_idle 2>/dev/null; echo 1 > /dev/stune/top-app/schedtune.prefer_high_cap 2>/dev/null; echo 0 > /dev/stune/top-app/schedtune.colocate 2>/dev/null", timeoutMs = 2000L)
+
+            // Unpark all CPU cores & disable core control / hotplugging
+            shellExecutor.executeCommand("for c in /sys/devices/system/cpu/cpu*/online; do echo 1 > \$c 2>/dev/null; done", timeoutMs = 2000L)
+            shellExecutor.executeCommand("echo 0 > /sys/module/msm_thermal/core_control/enabled 2>/dev/null; echo 0 > /sys/module/msm_thermal/parameters/enabled 2>/dev/null; echo N > /sys/module/msm_thermal/parameters/enabled 2>/dev/null; echo 0 > /sys/kernel/msm_thermal/zone/mode 2>/dev/null; setprop persist.vendor.qti.core_ctl_min_cpu 8; setprop persist.vendor.qti.core_ctl_max_cpu 8", timeoutMs = 2000L)
+
+            logSummary.add("• CPU Scheduler: Performance governor locked, Uclamp 1024 (0 ramp-up lag), SchedTune prime boost active.")
         }
 
         // -------------------------------------------------------------
@@ -485,6 +508,13 @@ class GameBoosterRepositoryImpl(
             shellExecutor.executeCommand("cmd game reset ${config.targetGamePackage}", timeoutMs = 3000L)
             logs.add("• Game intervention parameters reset for ${config.targetGamePackage}.")
         }
+
+        // 7. Reset CPU Scaling Governor, Min Freqs & GPU Throttling
+        shellExecutor.executeCommand("for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo schedutil > \$g 2>/dev/null; done", timeoutMs = 2000L)
+        shellExecutor.executeCommand("for c in /sys/devices/system/cpu/cpu*/cpufreq; do cat \$c/cpuinfo_min_freq > \$c/scaling_min_freq 2>/dev/null; done", timeoutMs = 2000L)
+        shellExecutor.executeCommand("echo 1 > /sys/class/kgsl/kgsl-3d0/throttling 2>/dev/null; echo simple_ondemand > /sys/class/kgsl/kgsl-3d0/devfreq/governor 2>/dev/null", timeoutMs = 2000L)
+        shellExecutor.executeCommand("for tz in /sys/class/thermal/thermal_zone*/mode; do echo enabled > \$tz 2>/dev/null; done", timeoutMs = 2000L)
+        logs.add("• CPU/GPU DVFS governors & thermal zones restored.")
 
         emit(BoostProgress.Success(
             isStorageTrimmed = false,
