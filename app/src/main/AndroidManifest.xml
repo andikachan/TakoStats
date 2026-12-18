@@ -94,6 +94,13 @@
             android:label="@string/game_relocator_title"
             android:parentActivityName=".ui.MainActivity" />
 
+        <!-- System App Debloat Activity (disable/uninstall-for-user bloatware; never touches /system APKs) -->
+        <activity
+            android:name=".debloat.ui.SystemDebloatActivity"
+            android:exported="false"
+            android:label="Hapus App Sistem"
+            android:parentActivityName=".ui.MainActivity" />
+
         <!-- Standalone Floating Overlay Service -->
         <service
             android:name=".overlay.StandaloneOverlayService"
