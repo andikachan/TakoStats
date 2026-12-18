@@ -112,4 +112,14 @@ class PreferenceManager(context: Context) {
     var targetApps: Set<String>
         get() = prefs.getStringSet("target_apps_set", emptySet()) ?: emptySet()
         set(value) = prefs.edit().putStringSet("target_apps_set", value).apply()
+
+    /**
+     * Apps the user manually chose to keep alive (never force-stopped) during
+     * Game Booster's background app purge, in addition to the auto-detected
+     * essentials (launcher, keyboard, Shizuku) and any VPN app installed on
+     * the device, which are always protected automatically.
+     */
+    var keepAliveApps: Set<String>
+        get() = prefs.getStringSet("keep_alive_apps_set", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("keep_alive_apps_set", value).apply()
 }

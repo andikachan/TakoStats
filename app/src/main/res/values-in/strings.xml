@@ -146,4 +146,32 @@
     <string name="usage_access_permission_title">Perizinan Akses Penggunaan</string>
     <string name="usage_access_permission_desc">Izinkan Akses Penggunaan agar sistem Android dapat melaporkan statistik data game dan pemakaian memori secara akurat.</string>
     <string name="grant_usage_access">Izinkan Akses Penggunaan</string>
+
+    <string name="keep_alive_apps_title">Aplikasi yang Tetap Hidup</string>
+    <string name="keep_alive_apps_hint">Aplikasi yang dicentang tidak akan pernah dimatikan paksa oleh Game Booster. Aplikasi VPN yang terpasang otomatis dilindungi.</string>
+    <string name="vpn_auto_protected_badge">VPN</string>
+    <string name="keep_alive_summary_card_title">Aplikasi yang Tetap Hidup Saat Boost</string>
+    <string name="keep_alive_summary_card_manage">Atur</string>
+    <string name="keep_alive_summary_default">Aplikasi VPN otomatis dilindungi. Ketuk Atur untuk menambah lainnya (misal pemutar musik, perekam telepon).</string>
+
+    <string name="system_app_manager_title">Pembersih Aplikasi Sistem</string>
+    <string name="system_app_manager_summary">Tinjau bloatware, hemat penyimpanan, dan hentikan aplikasi yang bikin RAM melonjak</string>
+    <string name="system_app_manager_hint">Membutuhkan Shizuku. "Hapus" menghapus aplikasi untuk pengguna ini saja (bisa dipulihkan lewat Pulihkan). "Nonaktifkan" menghentikan aplikasi tanpa menghapus datanya.</string>
+    <string name="system_app_manager_shizuku_required">Jalankan Shizuku dan berikan izin untuk mengatur aplikasi sistem.</string>
+    <string name="action_uninstall">Hapus</string>
+    <string name="action_disable">Nonaktifkan</string>
+    <string name="action_enable">Aktifkan</string>
+    <string name="action_restore">Pulihkan</string>
+    <string name="badge_recommended">Disarankan untuk dihapus</string>
+    <string name="badge_caution">Periksa dulu sebelum dihapus</string>
+    <string name="badge_risky">Berisiko — aplikasi inti sistem</string>
+    <string name="badge_disabled">Dinonaktifkan</string>
+    <string name="badge_uninstalled">Dihapus untuk pengguna ini</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_recommended">Disarankan</string>
+    <string name="filter_system_only">Hanya aplikasi sistem</string>
+    <string name="confirm_uninstall_title">Hapus aplikasi ini?</string>
+    <string name="confirm_uninstall_message">"%1$s" akan dihapus untuk pengguna ini saja (data ikut terhapus). Aplikasi sistem dasarnya tidak tersentuh dan dapat dikembalikan kapan saja lewat Pulihkan. Lanjutkan?</string>
+    <string name="confirm_disable_title">Nonaktifkan aplikasi ini?</string>
+    <string name="confirm_disable_message">"%1$s" akan dihentikan dan disembunyikan dari peluncur aplikasi tanpa menghapus datanya. Dapat diaktifkan kembali kapan saja. Lanjutkan?</string>
 </resources>

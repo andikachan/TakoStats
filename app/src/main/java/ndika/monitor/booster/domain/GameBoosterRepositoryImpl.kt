@@ -738,6 +738,18 @@ class GameBoosterRepositoryImpl(
             }
         } catch (_: Exception) {}
 
+        // User-configured "Keep Alive" apps (Settings > Game Booster > Apps to Keep Running)
+        try {
+            whitelist.addAll(ndika.monitor.util.PreferenceManager(context).keepAliveApps)
+        } catch (_: Exception) {}
+
+        // Auto-protect any installed VPN app so the tunnel never drops mid-game.
+        // Detected generically (any app that implements android.net.VpnService),
+        // not from a hardcoded package list, so it works with any VPN the user has installed.
+        try {
+            whitelist.addAll(ndika.monitor.util.VpnPackageDetector.detectInstalledVpnPackages(context))
+        } catch (_: Exception) {}
+
         return whitelist
     }
 

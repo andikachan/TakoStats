@@ -50,6 +50,7 @@ class GameBoosterActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshStatus()
+        updateKeepAliveSummary()
     }
 
     private fun setupToolbar() {
@@ -124,6 +125,29 @@ class GameBoosterActivity : AppCompatActivity() {
 
         binding.btnRestoreDefaults.setOnClickListener {
             viewModel.restoreDefaults()
+        }
+
+        binding.btnManageKeepAlive.setOnClickListener {
+            KeepAliveAppsActivity.start(this)
+        }
+    }
+
+    private fun updateKeepAliveSummary() {
+        lifecycleScope.launch {
+            val manualCount = ndika.monitor.util.PreferenceManager(this@GameBoosterActivity).keepAliveApps.size
+            val vpnCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ndika.monitor.util.VpnPackageDetector.detectInstalledVpnPackages(this@GameBoosterActivity).size
+            }
+            binding.tvKeepAliveSummary.text = buildString {
+                if (vpnCount > 0) {
+                    append(if (vpnCount == 1) "1 VPN app auto-protected" else "$vpnCount VPN apps auto-protected")
+                } else {
+                    append("No VPN app detected")
+                }
+                if (manualCount > 0) {
+                    append(" • $manualCount app${if (manualCount > 1) "s" else ""} kept alive manually")
+                }
+            }
         }
     }
 

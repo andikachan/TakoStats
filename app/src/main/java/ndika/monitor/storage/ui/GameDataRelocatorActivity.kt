@@ -1,290 +1,333 @@
 package ndika.monitor.storage.ui
 
+import android.app.ProgressDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
-import android.widget.CheckBox
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.Lifecycle
+import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import ndika.monitor.storage.model.CleanupItem
-import ndika.monitor.storage.model.CleanupRisk
-import ndika.monitor.storage.model.StorageWarningLevel
-import ndika.monitor.storage.model.formatBytesHuman
-import ndika.monitor.storage.presentation.StorageCleanerUiState
-import ndika.monitor.storage.presentation.StorageCleanerViewModel
+import kotlinx.coroutines.withContext
+import ndika.monitor.R
+import ndika.monitor.databinding.ActivityGameDataRelocatorBinding
+import ndika.monitor.databinding.ItemGameRelocatorBinding
+import ndika.monitor.shizuku.ShizukuManager
+import ndika.monitor.storage.GameDataRelocator
+import ndika.monitor.storage.StorageManager
+import ndika.monitor.storage.StoragePermissionHelper
+import ndika.monitor.storage.StorageType
+import ndika.monitor.storage.StorageVolumeInfo
+import ndika.monitor.storage.model.GameStorageInfo
 
-/**
- * Layar "Storage Cleaner": menampilkan kondisi storage saat ini, rekomendasi apa saja
- * yang aman dihapus beserta estimasi ukurannya, dan tombol untuk membersihkannya.
- *
- * Dibuat sepenuhnya secara programatik (tanpa XML layout) karena folder res/ belum
- * ada di proyek ini; silakan pindahkan ke layout XML + ViewBinding bila sudah tersedia,
- * mengikuti pola GameBoosterActivity.
- */
 class GameDataRelocatorActivity : AppCompatActivity() {
 
-    private val viewModel: StorageCleanerViewModel by viewModels()
-
-    private lateinit var tvUsageSummary: TextView
-    private lateinit var tvWarning: TextView
-    private lateinit var progressStorage: ProgressBar
-    private lateinit var btnGrantShizuku: Button
-    private lateinit var listContainer: LinearLayout
-    private lateinit var tvSelectedSize: TextView
-    private lateinit var btnClean: Button
-    private lateinit var btnRescan: Button
-    private lateinit var progressBusy: ProgressBar
-    private lateinit var tvBusyMessage: TextView
+    private lateinit var binding: ActivityGameDataRelocatorBinding
+    private val allGamesList = mutableListOf<GameStorageInfo>()
+    private val filteredList = mutableListOf<GameStorageInfo>()
+    private lateinit var adapter: GameStorageAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(buildRootView())
-        observeViewModel()
+        binding = ActivityGameDataRelocatorBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        setupToolbar()
+        setupRecyclerView()
+        setupListeners()
+        updatePermissionBanner()
+        loadGamesStorageData()
     }
 
     override fun onResume() {
         super.onResume()
-        viewModel.refreshStatus()
+        updatePermissionBanner()
+        loadGamesStorageData()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun updatePermissionBanner() {
+        val hasAllFiles = StoragePermissionHelper.hasAllFilesAccess(this)
+        val hasUsage = StoragePermissionHelper.hasUsageStatsPermission(this)
+        val hasShizukuOrRoot = StoragePermissionHelper.hasShizukuOrRootAccess()
 
-    private fun buildRootView(): View {
-        val scroll = ScrollView(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(24))
-        }
-        scroll.addView(root)
-
-        root.addView(TextView(this).apply {
-            text = "Storage Cleaner"
-            textSize = 22f
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        root.addView(TextView(this).apply {
-            text = "Bersihkan cache & file sisa supaya storage tidak cepat penuh."
-            setPadding(0, dp(4), 0, dp(16))
-        })
-
-        progressStorage = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14))
-        }
-        root.addView(progressStorage)
-
-        tvUsageSummary = TextView(this).apply { setPadding(0, dp(6), 0, 0) }
-        root.addView(tvUsageSummary)
-
-        tvWarning = TextView(this).apply {
-            setPadding(0, dp(6), 0, dp(12))
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        root.addView(tvWarning)
-
-        btnGrantShizuku = Button(this).apply {
-            text = "Izinkan Akses Shizuku"
-            visibility = View.GONE
-            setOnClickListener {
-                Toast.makeText(
-                    this@GameDataRelocatorActivity,
-                    "Buka aplikasi Shizuku dan berikan izin, lalu kembali ke sini.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-        root.addView(btnGrantShizuku)
-
-        root.addView(TextView(this).apply {
-            text = "Rekomendasi Pembersihan"
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(16), 0, dp(8))
-        })
-
-        listContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(listContainer)
-
-        progressBusy = ProgressBar(this).apply {
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = Gravity.CENTER; topMargin = dp(16) }
-        }
-        root.addView(progressBusy)
-
-        tvBusyMessage = TextView(this).apply {
-            visibility = View.GONE
-            gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(4))
-        }
-        root.addView(tvBusyMessage)
-
-        tvSelectedSize = TextView(this).apply {
-            setPadding(0, dp(16), 0, dp(8))
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        root.addView(tvSelectedSize)
-
-        val buttonRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        btnRescan = Button(this).apply {
-            text = "Pindai Ulang"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { viewModel.scan() }
-        }
-        btnClean = Button(this).apply {
-            text = "Bersihkan yang Dipilih"
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-            }
-            setOnClickListener { confirmAndClean() }
-        }
-        buttonRow.addView(btnRescan)
-        buttonRow.addView(btnClean)
-        root.addView(buttonRow)
-
-        return scroll
+        val needsBanner = !hasAllFiles || (!hasUsage && !hasShizukuOrRoot)
+        binding.cardPermissionWarning.visibility = if (needsBanner) View.VISIBLE else View.GONE
+        binding.btnGrantPermission.visibility = if (!hasAllFiles) View.VISIBLE else View.GONE
+        binding.btnGrantUsageAccess.visibility = if (!hasUsage) View.VISIBLE else View.GONE
     }
 
-    private fun confirmAndClean() {
-        // Konfirmasi sederhana sebelum menghapus, supaya user tahu persis apa yang akan hilang.
-        val state = viewModel.uiState.value
-        val selectedCount = state.selectedCategories.size
-        if (selectedCount == 0) {
-            Toast.makeText(this, "Pilih minimal satu kategori dulu.", Toast.LENGTH_SHORT).show()
+    private fun setupToolbar() {
+        setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
+        binding.toolbar.setNavigationOnClickListener { finish() }
+    }
+
+    private fun setupRecyclerView() {
+        adapter = GameStorageAdapter(
+            items = filteredList,
+            onRelocateClick = { game -> showRelocateTargetDialog(game) },
+            onRestoreClick = { game -> showRestoreConfirmationDialog(game) }
+        )
+        binding.rvGameStorageList.layoutManager = LinearLayoutManager(this)
+        binding.rvGameStorageList.adapter = adapter
+    }
+
+    private fun setupListeners() {
+        binding.btnGrantPermission.setOnClickListener {
+            StoragePermissionHelper.requestAllFilesAccess(this)
+        }
+
+        binding.btnGrantUsageAccess.setOnClickListener {
+            StoragePermissionHelper.requestUsageStatsPermission(this)
+        }
+
+        binding.searchGames.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean = false
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                val q = newText?.trim()?.lowercase() ?: ""
+                filteredList.clear()
+                if (q.isEmpty()) {
+                    filteredList.addAll(allGamesList)
+                } else {
+                    filteredList.addAll(allGamesList.filter {
+                        it.appName.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+                    })
+                }
+                adapter.notifyDataSetChanged()
+                binding.tvEmptyState.visibility = if (filteredList.isEmpty()) View.VISIBLE else View.GONE
+                return true
+            }
+        })
+
+        binding.btnReMountAll.setOnClickListener {
+            lifecycleScope.launch {
+                val count = GameDataRelocator.ensureAllRelocatedGamesMounted(this@GameDataRelocatorActivity)
+                Toast.makeText(this@GameDataRelocatorActivity, "Verified and mounted $count external game data links.", Toast.LENGTH_SHORT).show()
+                loadGamesStorageData()
+            }
+        }
+    }
+
+    private fun loadGamesStorageData() {
+        binding.progressBar.visibility = View.VISIBLE
+        binding.tvEmptyState.visibility = View.GONE
+
+        lifecycleScope.launch {
+            val games = GameDataRelocator.getInstalledGamesStorageInfo(this@GameDataRelocatorActivity)
+            allGamesList.clear()
+            allGamesList.addAll(games)
+
+            val query = binding.searchGames.query?.toString()?.trim()?.lowercase() ?: ""
+            filteredList.clear()
+            if (query.isEmpty()) {
+                filteredList.addAll(allGamesList)
+            } else {
+                filteredList.addAll(allGamesList.filter {
+                    it.appName.lowercase().contains(query) || it.packageName.lowercase().contains(query)
+                })
+            }
+
+            binding.progressBar.visibility = View.GONE
+            adapter.notifyDataSetChanged()
+            binding.tvEmptyState.visibility = if (filteredList.isEmpty()) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun showRelocateTargetDialog(game: GameStorageInfo) {
+        val allVolumes = StorageManager.getAvailableVolumes(this)
+        // Only show external / removable / custom storage volumes
+        val externalVolumes = allVolumes.filter { it.type != StorageType.INTERNAL_APP }
+
+        if (externalVolumes.isEmpty()) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("No External Storage Found")
+                .setMessage("Please insert a MicroSD card or connect a USB OTG flash drive to move game data and free up internal memory.")
+                .setPositiveButton(R.string.ok, null)
+                .show()
             return
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Bersihkan storage?")
-            .setMessage(
-                "Akan menghapus $selectedCount kategori file, memperkirakan ${formatBytesHuman(state.selectedSizeBytes)} ruang kembali.\n\n" +
-                    "Hanya cache & file sisa yang dihapus — data login, save game, dan foto/video tidak terpengaruh."
-            )
-            .setPositiveButton("Bersihkan") { _, _ -> viewModel.cleanSelected() }
-            .setNegativeButton("Batal", null)
+
+        val items = externalVolumes.map { v ->
+            "${v.name}\n${v.capacitySummary} - ${v.description}"
+        }.toTypedArray()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Select Destination Storage")
+            .setItems(items) { _, which ->
+                val chosenVolume = externalVolumes[which]
+                startRelocationProcess(game, chosenVolume)
+            }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    private fun observeViewModel() {
+    @Suppress("DEPRECATION")
+    private fun startRelocationProcess(game: GameStorageInfo, targetVolume: StorageVolumeInfo) {
+        val progressDialog = ProgressDialog(this).apply {
+            setTitle("Relocating ${game.appName}")
+            setMessage("Moving game data to ${targetVolume.name}...")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            max = 100
+            setCancelable(false)
+            show()
+        }
+
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.uiState.collect { state -> render(state) }
+            val result = withContext(Dispatchers.IO) {
+                GameDataRelocator.relocateGameData(
+                    context = this@GameDataRelocatorActivity,
+                    gamePkg = game.packageName,
+                    targetVolume = targetVolume
+                ) { percent, status ->
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        progressDialog.progress = percent
+                        progressDialog.setMessage(status)
+                    }
+                }
+            }
+
+            progressDialog.dismiss()
+
+            result.onSuccess { msg ->
+                MaterialAlertDialogBuilder(this@GameDataRelocatorActivity)
+                    .setTitle("Relocation Complete")
+                    .setMessage(msg)
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
+                loadGamesStorageData()
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@GameDataRelocatorActivity)
+                    .setTitle("Relocation Failed")
+                    .setMessage(err.message ?: "Failed to relocate game data.")
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
             }
         }
     }
 
-    private fun render(state: StorageCleanerUiState) {
-        btnGrantShizuku.visibility = if (state.isShizukuReady) View.GONE else View.VISIBLE
+    private fun showRestoreConfirmationDialog(game: GameStorageInfo) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Restore to Internal Storage")
+            .setMessage("Move ${game.appName} data back from ${game.targetVolumeName ?: "external storage"} to internal phone memory?")
+            .setPositiveButton("Restore") { _, _ ->
+                startRestoreProcess(game)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
 
-        state.snapshot?.let { snapshot ->
-            progressStorage.progress = snapshot.usedPercent
-            progressStorage.progressTintList = android.content.res.ColorStateList.valueOf(colorForWarning(state.warningLevel))
-            tvUsageSummary.text = "${formatBytesHuman(snapshot.usedBytes)} terpakai dari ${formatBytesHuman(snapshot.totalBytes)} " +
-                "(sisa ${formatBytesHuman(snapshot.freeBytes)}, ${snapshot.freePercent}% kosong)"
+    @Suppress("DEPRECATION")
+    private fun startRestoreProcess(game: GameStorageInfo) {
+        val progressDialog = ProgressDialog(this).apply {
+            setTitle("Restoring ${game.appName}")
+            setMessage("Moving data back to internal storage...")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
+            max = 100
+            setCancelable(false)
+            show()
         }
 
-        tvWarning.text = state.warningLevel.message
-        tvWarning.setTextColor(colorForWarning(state.warningLevel))
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                GameDataRelocator.restoreGameData(
+                    context = this@GameDataRelocatorActivity,
+                    gamePkg = game.packageName
+                ) { percent, status ->
+                    lifecycleScope.launch(Dispatchers.Main) {
+                        progressDialog.progress = percent
+                        progressDialog.setMessage(status)
+                    }
+                }
+            }
 
-        progressBusy.visibility = if (state.isBusy) View.VISIBLE else View.GONE
-        tvBusyMessage.visibility = if (state.isBusy) View.VISIBLE else View.GONE
-        tvBusyMessage.text = state.statusMessage ?: ""
-        btnClean.isEnabled = !state.isBusy
-        btnRescan.isEnabled = !state.isBusy
+            progressDialog.dismiss()
 
-        tvSelectedSize.text = "Total dipilih: ${formatBytesHuman(state.selectedSizeBytes)}"
-
-        renderRecommendations(state)
-
-        if (!state.errorMessage.isNullOrBlank()) {
-            Toast.makeText(this, state.errorMessage, Toast.LENGTH_LONG).show()
-        }
-        if (state.progress is ndika.monitor.storage.model.StorageOpProgress.Cleaned) {
-            Toast.makeText(
-                this,
-                "Berhasil membebaskan ${formatBytesHuman(state.progress.freedBytes)}!",
-                Toast.LENGTH_LONG
-            ).show()
+            result.onSuccess { msg ->
+                Toast.makeText(this@GameDataRelocatorActivity, msg, Toast.LENGTH_SHORT).show()
+                loadGamesStorageData()
+            }.onFailure { err ->
+                MaterialAlertDialogBuilder(this@GameDataRelocatorActivity)
+                    .setTitle("Restore Failed")
+                    .setMessage(err.message ?: "Failed to restore game data.")
+                    .setPositiveButton(R.string.ok, null)
+                    .show()
+            }
         }
     }
 
-    private fun renderRecommendations(state: StorageCleanerUiState) {
-        listContainer.removeAllViews()
-        for (item in state.recommendations) {
-            listContainer.addView(buildRecommendationRow(item, item.category in state.selectedCategories))
-        }
-    }
+    private class GameStorageAdapter(
+        private val items: List<GameStorageInfo>,
+        private val onRelocateClick: (GameStorageInfo) -> Unit,
+        private val onRestoreClick: (GameStorageInfo) -> Unit
+    ) : RecyclerView.Adapter<GameStorageAdapter.ViewHolder>() {
 
-    private fun buildRecommendationRow(item: CleanupItem, isChecked: Boolean): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(8), 0, dp(8))
+        class ViewHolder(val binding: ItemGameRelocatorBinding) : RecyclerView.ViewHolder(binding.root)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val binding = ItemGameRelocatorBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            return ViewHolder(binding)
         }
 
-        val checkBox = CheckBox(this).apply {
-            this.isChecked = isChecked
-            setOnCheckedChangeListener { _, checked -> viewModel.toggleCategory(item.category, checked) }
-        }
-        row.addView(checkBox)
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val item = items[position]
+            holder.binding.tvGameName.text = item.appName
+            holder.binding.tvGamePackage.text = item.packageName
+            holder.binding.tvStorageSizeSummary.text = item.sizeSummary
 
-        val textColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(4)
+            if (item.icon != null) {
+                holder.binding.imgGameIcon.setImageDrawable(item.icon)
+            } else {
+                holder.binding.imgGameIcon.setImageResource(R.drawable.ic_stat_fps)
+            }
+
+            if (item.isRelocated) {
+                holder.binding.tvStorageStatusBadge.text = if (item.isMounted) "RELOCATED (MOUNTED)" else "RELOCATED (UNLINKED)"
+                holder.binding.tvStorageStatusBadge.setBackgroundColor(Color.parseColor(if (item.isMounted) "#2E7D32" else "#E65100"))
+                holder.binding.tvRelocatedPathDesc.visibility = View.VISIBLE
+                val paths = listOfNotNull(
+                    item.targetSystemDataPath?.takeIf { it.isNotBlank() }?.let { "Sys: $it" },
+                    item.targetDataPath?.takeIf { it.isNotBlank() }?.let { "Data: $it" },
+                    item.targetObbPath?.takeIf { it.isNotBlank() }?.let { "OBB: $it" }
+                ).joinToString("\n")
+                holder.binding.tvRelocatedPathDesc.text = "Target: ${item.targetVolumeName ?: "External Storage"}${if (paths.isNotEmpty()) "\n$paths" else ""}"
+
+                holder.binding.btnRestoreToInternal.visibility = View.VISIBLE
+                holder.binding.btnRelocateToExternal.text = "Change Drive"
+            } else {
+                holder.binding.tvStorageStatusBadge.text = "INTERNAL"
+                holder.binding.tvStorageStatusBadge.setBackgroundColor(Color.parseColor("#1976D2"))
+                holder.binding.tvRelocatedPathDesc.visibility = View.GONE
+
+                holder.binding.btnRestoreToInternal.visibility = View.GONE
+                holder.binding.btnRelocateToExternal.text = "Move to SD / OTG"
+            }
+
+            holder.binding.btnRelocateToExternal.setOnClickListener {
+                onRelocateClick(item)
+            }
+
+            holder.binding.btnRestoreToInternal.setOnClickListener {
+                onRestoreClick(item)
             }
         }
 
-        val titleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        titleRow.addView(TextView(this).apply {
-            text = item.title
-            setTypeface(typeface, Typeface.BOLD)
-        })
-        titleRow.addView(TextView(this).apply {
-            text = "  •  ${if (item.risk == CleanupRisk.AMAN) "Aman" else "Perhatian"}"
-            setTextColor(if (item.risk == CleanupRisk.AMAN) Color.parseColor("#2E7D32") else Color.parseColor("#E65100"))
-        })
-        textColumn.addView(titleRow)
-
-        textColumn.addView(TextView(this).apply {
-            text = item.description
-            textSize = 13f
-        })
-
-        textColumn.addView(TextView(this).apply {
-            text = "Estimasi: ${formatBytesHuman(item.estimatedSizeBytes)}"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, dp(2), 0, 0)
-        })
-
-        row.addView(textColumn)
-        return row
-    }
-
-    private fun colorForWarning(level: StorageWarningLevel): Int = when (level) {
-        StorageWarningLevel.NORMAL -> Color.parseColor("#2E7D32")
-        StorageWarningLevel.WASPADA -> Color.parseColor("#E65100")
-        StorageWarningLevel.KRITIS -> Color.parseColor("#D32F2F")
+        override fun getItemCount(): Int = items.size
     }
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, GameDataRelocatorActivity::class.java))
+            val intent = Intent(context, GameDataRelocatorActivity::class.java)
+            context.startActivity(intent)
         }
     }
 }

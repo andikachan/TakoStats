@@ -120,6 +120,11 @@ class MainActivity : AppCompatActivity() {
             ndika.monitor.storage.ui.GameDataRelocatorActivity.start(this)
         }
 
+        // System App Cleaner / Debloater Card
+        binding.cardSystemCleaner.setOnClickListener {
+            ndika.monitor.debloat.ui.SystemAppManagerActivity.start(this)
+        }
+
         // Benchmark Records Card
         binding.cardRecords.setOnClickListener {
             startActivity(Intent(this, RecordListActivity::class.java))

@@ -146,4 +146,32 @@
     <string name="usage_access_permission_title">Usage Access Permission</string>
     <string name="usage_access_permission_desc">Allow Usage Access so Android system can report accurate game storage and app data usage.</string>
     <string name="grant_usage_access">Grant Usage Access</string>
+
+    <string name="keep_alive_apps_title">Apps to Keep Running</string>
+    <string name="keep_alive_apps_hint">Checked apps will never be force-stopped by Game Booster. Any installed VPN app is protected automatically.</string>
+    <string name="vpn_auto_protected_badge">VPN</string>
+    <string name="keep_alive_summary_card_title">Apps to Keep Running During Boost</string>
+    <string name="keep_alive_summary_card_manage">Manage</string>
+    <string name="keep_alive_summary_default">VPN apps are auto-protected. Tap Manage to add more (e.g. music player, call recorder).</string>
+
+    <string name="system_app_manager_title">System App Cleaner</string>
+    <string name="system_app_manager_summary">Review bloatware, free up storage, and stop RAM-hogging apps</string>
+    <string name="system_app_manager_hint">Requires Shizuku. "Uninstall" removes the app for this user (reversible via Restore). "Disable" stops it from running or showing in the launcher without removing it.</string>
+    <string name="system_app_manager_shizuku_required">Start Shizuku and grant access to manage system apps.</string>
+    <string name="action_uninstall">Uninstall</string>
+    <string name="action_disable">Disable</string>
+    <string name="action_enable">Enable</string>
+    <string name="action_restore">Restore</string>
+    <string name="badge_recommended">Recommended to remove</string>
+    <string name="badge_caution">Review before removing</string>
+    <string name="badge_risky">Risky — core system app</string>
+    <string name="badge_disabled">Disabled</string>
+    <string name="badge_uninstalled">Uninstalled for this user</string>
+    <string name="filter_all">All</string>
+    <string name="filter_recommended">Recommended</string>
+    <string name="filter_system_only">System apps only</string>
+    <string name="confirm_uninstall_title">Uninstall this app?</string>
+    <string name="confirm_uninstall_message">"%1$s" will be removed for your user only (data wiped). The base system app is untouched and you can bring it back anytime with Restore. Continue?</string>
+    <string name="confirm_disable_title">Disable this app?</string>
+    <string name="confirm_disable_message">"%1$s" will be stopped and hidden from the launcher without deleting its data. You can re-enable it anytime. Continue?</string>
 </resources>

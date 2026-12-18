@@ -87,18 +87,25 @@
             android:label="Game Booster Engine"
             android:parentActivityName=".ui.MainActivity" />
 
+        <!-- Keep Alive Apps Selector (apps never force-stopped during boost, e.g. VPN) -->
+        <activity
+            android:name=".booster.ui.KeepAliveAppsActivity"
+            android:exported="false"
+            android:label="@string/keep_alive_apps_title"
+            android:parentActivityName=".booster.ui.GameBoosterActivity" />
+
+        <!-- System App Manager / Debloater Activity -->
+        <activity
+            android:name=".debloat.ui.SystemAppManagerActivity"
+            android:exported="false"
+            android:label="@string/system_app_manager_title"
+            android:parentActivityName=".ui.MainActivity" />
+
         <!-- Game Data and OBB Relocator Activity (App2SD) -->
         <activity
             android:name=".storage.ui.GameDataRelocatorActivity"
             android:exported="false"
             android:label="@string/game_relocator_title"
-            android:parentActivityName=".ui.MainActivity" />
-
-        <!-- System App Debloat Activity (disable/uninstall-for-user bloatware; never touches /system APKs) -->
-        <activity
-            android:name=".debloat.ui.SystemDebloatActivity"
-            android:exported="false"
-            android:label="Hapus App Sistem"
             android:parentActivityName=".ui.MainActivity" />
 
         <!-- Standalone Floating Overlay Service -->
